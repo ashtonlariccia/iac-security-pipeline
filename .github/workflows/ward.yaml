@@ -1,0 +1,90 @@
+# The pipeline. A website's own workflow calls this one on every push to main.
+name: ward
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: Cloudflare Pages project that publishes the website
+        type: string
+        required: true
+      directory:
+        description: Folder with the website's files
+        type: string
+        default: public
+      live:
+        description: Branch that Cloudflare publishes
+        type: string
+        default: live
+      main:
+        description: Branch you push to
+        type: string
+        default: main
+
+permissions: {}
+
+# One push at a time, so an older version can't overtake a newer one.
+concurrency:
+  group: ward-${{ github.repository }}-${{ inputs.project }}
+  cancel-in-progress: false
+
+env:
+  PROJECT: ${{ inputs.project }}
+  DIRECTORY: ${{ inputs.directory }}
+  LIVE: ${{ inputs.live }}
+  MAIN: ${{ inputs.main }}
+
+jobs:
+  check:
+    name: check
+    if: github.event_name == 'push' && github.ref_name == inputs.main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # read the website's files and history
+      checks: read # find the preview address Cloudflare reports
+    steps:
+      - &website
+        name: Get the website
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: website
+          fetch-depth: 0
+          persist-credentials: false
+      - &ward
+        name: Get ward
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ward
+          persist-credentials: false
+      - &install
+        name: Install the scanners
+        run: ward/.github/install.sh
+      - name: Check the push
+        working-directory: ward
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python -m ward check --repo ../website --github "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+          --directory "$DIRECTORY" --project "$PROJECT"
+
+  publish:
+    name: publish
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # move the live branch
+    steps:
+      - *website
+      - *ward
+      - *install
+      - name: Publish, then check the live site
+        working-directory: ward
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python -m ward publish --repo ../website --github "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+          --directory "$DIRECTORY" --project "$PROJECT" --live "$LIVE" --main "$MAIN"
