@@ -48,7 +48,7 @@ jobs:
 
 ward needs no secrets, because Cloudflare does the publishing.
 
-To stop anything else from moving `live`, add a branch ruleset for it in GitHub that requires the `ward / check` status check.
+To stop anything else from moving `live`, add a branch ruleset for it in GitHub that requires the `ward / check` status check. This is untested, and it may stop ward from putting an old version back when a push also changed workflow files.
 
 ## Limits
 
