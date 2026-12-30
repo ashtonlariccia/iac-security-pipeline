@@ -1,0 +1,23 @@
+# What the website must keep doing. ward blocks any push that is weaker than this.
+# These rules live here, not in the website's repo, so a website push can't loosen them.
+
+[headers]
+# Header values that must match exactly (ignoring case).
+exact = { "x-frame-options" = "DENY", "x-content-type-options" = "nosniff", "cross-origin-opener-policy" = "same-origin" }
+# Any of these is at least as private as the first.
+referrer-policy = ["strict-origin-when-cross-origin", "strict-origin", "same-origin", "no-referrer"]
+# Browser features that must be switched off for everyone.
+permissions-off = ["camera", "microphone", "geolocation", "payment", "usb"]
+hsts-min-age = 31536000
+
+# The most each directive may allow. A directive that isn't listed may allow no
+# more than default-src does.
+[csp]
+default-src = ["'none'"]
+script-src = ["'self'"]
+style-src = ["'self'"]
+img-src = ["'self'"]
+font-src = ["'self'"]
+base-uri = ["'none'"]
+form-action = ["'none'"]
+frame-ancestors = ["'none'"]
