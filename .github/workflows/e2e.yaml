@@ -1,0 +1,16 @@
+name: e2e
+on:
+  push:
+    branches: [claude/project-thread-pbywhz]
+permissions: {}
+jobs:
+  ward:
+    permissions:
+      contents: write # move the live branch
+      checks: read # find the preview address
+    uses: ./.github/workflows/ward.yaml
+    with:
+      project: ward-throwaway-test
+      directory: testsite
+      live: ward-live-test
+      main: claude/project-thread-pbywhz
