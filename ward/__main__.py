@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from . import browser, headers, pages, scanners, site
-from .findings import (CONTENT, HEADERS, HEALTH, SECRETS, WORKFLOWS, Finding, Report, annotate, summary,
+from .findings import (CONTENT, HEADERS, HEALTH, SECRETS, WORKFLOWS, Finding, Report, _command, annotate, summary,
                        write_summary)
 from .github import GitHub
 
@@ -96,10 +96,17 @@ def publish(args, github=None, served=check_served, wait=browser.wait_for):
     if not before or before == args.sha:
         text += ", and there is no earlier version to put back. **It needs fixing now.**\n"
     else:
-        github.move(args.live, before)
-        old = wait(base, site.load(args.repo, before, args.directory), 180)
-        text += (f". It is back on commit `{before[:7]}`.\n" if not isinstance(old, str) else
-                 f". ward moved it back to commit `{before[:7]}`, but the live site hasn't changed yet. **Check it now.**\n")
+        was = f"the version from commit `{before[:7]}`"
+        try:
+            github.put_back(args.live, before, args.sha, args.directory)
+            problem = wait(base, site.load(args.repo, before, args.directory), 180)
+        except Exception as error:
+            problem = f"it couldn't be moved ({error})"
+        if isinstance(problem, str):
+            print(f"::error::The last good version isn't back: {_command(problem)}")
+            text += f". ward tried to put back {was}, but that didn't work. **The live site needs fixing now.**\n"
+        else:
+            text += f". It is back on {was}.\n"
     write_summary(text + "\n" + summary(report).split("\n", 1)[1])
     return True
 

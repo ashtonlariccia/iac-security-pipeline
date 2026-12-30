@@ -17,6 +17,7 @@ class FakeGitHub(GitHub):
     def __init__(self, live, status="ahead", main=None):
         super().__init__("a/b", token="t", api="http://127.0.0.1:1")
         self.tips, self.status, self.moves = {"live": live, "main": main}, status, []
+        self.refuse = set()
 
     def call(self, method, path, body=None):
         assert method == "GET" and path.startswith("/compare/")
@@ -26,6 +27,8 @@ class FakeGitHub(GitHub):
         return self.tips[branch]
 
     def move(self, branch, sha):
+        if sha in self.refuse:
+            raise RuntimeError("GitHub refused")
         self.tips[branch] = sha
         self.moves.append(sha)
 
@@ -71,11 +74,35 @@ class Publish(unittest.TestCase):
         github = FakeGitHub(self.old)
         self.assertTrue(self.run_publish(github, broken))
         self.assertEqual(github.moves, [self.new, self.old])
-        self.assertIn(f"back on commit `{self.old[:7]}`", self.out.read_text())
+        self.assertIn(f"back on the version from commit `{self.old[:7]}`", self.out.read_text())
 
     def test_says_so_when_the_old_version_does_not_come_back(self):
         self.assertTrue(self.run_publish(FakeGitHub(self.old), broken, lambda *_: "still wrong"))
-        self.assertIn("Check it now", self.out.read_text())
+        self.assertIn("needs fixing now", self.out.read_text())
+
+    def test_says_so_when_github_refuses_to_go_back(self):
+        github = FakeGitHub(self.old)
+        github.put_back = mock.Mock(side_effect=RuntimeError("refused"))
+        self.assertTrue(self.run_publish(github, broken))
+        self.assertIn("needs fixing now", self.out.read_text())
+
+    def test_goes_back_with_a_new_commit_when_workflow_files_changed(self):
+        github, sent = FakeGitHub(self.new), []
+        github.refuse = {self.old}
+        answers = {f"/git/commits/{self.old}": {"tree": {"sha": "old-tree"}},
+                   f"/git/commits/{self.new}": {"tree": {"sha": "new-tree"}},
+                   "/git/trees/old-tree": {"tree": [{"path": "public", "sha": "old-public"}]},
+                   "/git/trees": {"sha": "mixed-tree"}, "/git/commits": {"sha": "undo"}}
+
+        def call(method, path, body=None):
+            sent.append(body)
+            return answers[path]
+
+        github.call = call
+        self.assertEqual(github.put_back("live", self.old, self.new, "public"), "undo")
+        self.assertEqual(github.tips["live"], "undo")
+        self.assertIn({"base_tree": "new-tree", "tree": [
+            {"path": "public", "mode": "040000", "type": "tree", "sha": "old-public"}]}, sent)
 
     def test_first_publish_that_fails_has_nothing_to_put_back(self):
         github = FakeGitHub(None)

@@ -38,6 +38,25 @@ class GitHub:
         else:
             self.call("POST", "/git/refs", {"ref": f"refs/heads/{branch}", "sha": sha})
 
+    def put_back(self, branch, before, sha, directory):
+        """Take the branch from sha back to the website as it was at before. Returns the commit it is on."""
+        try:
+            self.move(branch, before)
+            return before
+        except RuntimeError:
+            # GitHub doesn't let a workflow go back to a commit with different workflow files.
+            # A new commit that restores only the website's folder does the same job.
+            old = self.call("GET", f"/git/commits/{before}")["tree"]["sha"]
+            for part in directory.split("/"):
+                old = next(e["sha"] for e in self.call("GET", f"/git/trees/{old}")["tree"] if e["path"] == part)
+            now = self.call("GET", f"/git/commits/{sha}")["tree"]["sha"]
+            tree = self.call("POST", "/git/trees", {"base_tree": now, "tree": [
+                {"path": directory, "mode": "040000", "type": "tree", "sha": old}]})["sha"]
+            undo = self.call("POST", "/git/commits", {"message": f"Put the website back as it was in {before[:7]}",
+                                                      "tree": tree, "parents": [sha]})["sha"]
+            self.move(branch, undo)
+            return undo
+
     def goes_forward(self, live, sha, main):
         """False when live already has this commit's work, as in a re-run of an old push."""
         status = (self.call("GET", f"/compare/{live}...{sha}") or {}).get("status")
