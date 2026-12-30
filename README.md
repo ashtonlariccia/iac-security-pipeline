@@ -8,7 +8,7 @@ ward decides whether a push to my website is safe to go live. It checks the file
 2. ward checks the files.
 3. ward opens the preview and checks what the server really sends.
 4. If every check passes, ward moves the `live` branch to that commit, and Cloudflare publishes it.
-5. ward checks the live site. If it fails, ward moves `live` back to the version before.
+5. ward checks the live site. If it fails, ward puts the version before back on `live`.
 
 | Check | Blocks when |
 | --- | --- |
