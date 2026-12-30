@@ -46,6 +46,8 @@ def check_files(report, repo, sha, directory, host, answers=pages._answers):
 
 
 def check_served(report, base, files, directory, seconds=120):
+    if seconds == 180:
+        report.add(Finding(HEALTH, "TEMP forced failure"))
     name = lambda path: f"{directory}/{path}"
 
     def run():
